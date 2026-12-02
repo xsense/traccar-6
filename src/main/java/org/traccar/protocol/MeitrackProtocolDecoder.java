@@ -40,10 +40,12 @@ import org.traccar.model.WifiAccessPoint;
 import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
@@ -312,15 +314,24 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
         if (parser.hasNext()) {
             String temps = parser.next();
             if (temps != null && !temps.isEmpty()) {
-                for (String temp : temps.split("\\|")) {
+                String[] tempList = temps.split("\\|");
+                // several sensors may report the same index (e.g. 002357|00233E); in that case number
+                // them by position in the list, like the legacy xsense gateway (TEP|t1|t2|...)
+                Set<Integer> seenIndexes = new HashSet<>();
+                boolean positional = false;
+                for (String temp : tempList) {
+                    if (temp.length() >= 6 && !seenIndexes.add(Integer.parseInt(temp.substring(0, 2), 16))) {
+                        positional = true;
+                    }
+                }
+                int sensorNumber = 0;
+                for (String temp : tempList) {
                     if (temp.length() < 6) { // expect at least index (2) + value (4)
                         continue;
                     }
                     hasTemperature = true;
-                    int index = Integer.parseInt(temp.substring(0, 2), 16);
-                    while (position.hasAttribute(Position.PREFIX_TEMP + index)) {
-                        index += 1; // several sensors may report the same index (e.g. 002357|00233E)
-                    }
+                    int index = positional ? sensorNumber : Integer.parseInt(temp.substring(0, 2), 16);
+                    sensorNumber += 1;
                     if (protocol >= 3 && protocol < 100) {
                         double value = (short) Integer.parseInt(temp.substring(2, 6), 16);
                         position.set(Position.PREFIX_TEMP + index, value * 0.01);
