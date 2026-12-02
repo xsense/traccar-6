@@ -146,6 +146,12 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
         }
     }
 
+    private int getIgnitionBit(DeviceSession deviceSession) {
+        // T366 installations wire ignition to input 2 (bit 1), other models to input 3 (bit 2)
+        String model = Objects.requireNonNullElse(getDeviceModel(deviceSession), "").toUpperCase();
+        return model.startsWith("T366") ? 1 : 2;
+    }
+
     private Position decodeRegular(Channel channel, SocketAddress remoteAddress, ByteBuf buf) {
         String original = buf.toString(StandardCharsets.US_ASCII);
         LOGGER.debug("MSG decodeRegular: " + original);
@@ -198,7 +204,7 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
         }
         int input = parser.nextHexInt();
         position.set(Position.KEY_INPUT, input);
-        position.set(Position.KEY_IGNITION, BitUtil.check(input, 2));
+        position.set(Position.KEY_IGNITION, BitUtil.check(input, getIgnitionBit(deviceSession)));
         position.set(Position.KEY_OUTPUT, parser.nextHexInt());
 
         if (parser.hasNext(2)) {
@@ -244,6 +250,19 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                                     .replace("\r", "")
                                     .replace("|", "");
                     position.set(Position.KEY_DRIVER_UNIQUE_ID, driverData);
+                }
+                case 114 -> {
+                    // fatigue driving (T330G): <flag>|<fatigue type>|<driver id>
+                    String[] fatigue = eventData.split("\\|");
+                    if (fatigue.length == 3) {
+                        position.addAlarm(Position.ALARM_FATIGUE_DRIVING);
+                        position.set("fatigueType", fatigue[1]);
+                        if (!fatigue[2].isEmpty()) {
+                            position.set(Position.KEY_DRIVER_UNIQUE_ID, fatigue[2].trim());
+                        }
+                    } else {
+                        position.set("eventData", eventData);
+                    }
                 }
                 default -> position.set("eventData", eventData);
             }
@@ -299,6 +318,9 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                     }
                     hasTemperature = true;
                     int index = Integer.parseInt(temp.substring(0, 2), 16);
+                    while (position.hasAttribute(Position.PREFIX_TEMP + index)) {
+                        index += 1; // several sensors may report the same index (e.g. 002357|00233E)
+                    }
                     if (protocol >= 3 && protocol < 100) {
                         double value = (short) Integer.parseInt(temp.substring(2, 6), 16);
                         position.set(Position.PREFIX_TEMP + index, value * 0.01);
