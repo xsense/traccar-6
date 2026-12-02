@@ -234,4 +234,43 @@ public class MeitrackProtocolDecoderTest extends ProtocolTest {
 
     }
 
+    @Test
+    public void testDecodeLegacyGatewayParity() throws Exception {
+
+        var decoder = inject(new MeitrackProtocolDecoder(null));
+
+        // two temperature sensors reporting the same index must both be kept
+        verifyAttribute(decoder, buffer(
+                "$$O249,123456789012345,AAA,35,13.893925,100.665781,261202103419,A,11,19,0,0,0.7,0,7409822,9850702,520|3|03F7|0285D3D8,0400,0000|0000|0000|018A|0532,00000001,0|0|0|0|0|0|0|0,108,0000,002357|00233E,3,0,,0|0000|0000|0000|0000|0000,ACC|346|170,BUF|0|8192*A0"),
+                Position.PREFIX_TEMP + 0, 35.87);
+
+        verifyAttribute(decoder, buffer(
+                "$$O249,123456789012345,AAA,35,13.893925,100.665781,261202103419,A,11,19,0,0,0.7,0,7409822,9850702,520|3|03F7|0285D3D8,0400,0000|0000|0000|018A|0532,00000001,0|0|0|0|0|0|0|0,108,0000,002357|00233E,3,0,,0|0000|0000|0000|0000|0000,ACC|346|170,BUF|0|8192*A0"),
+                Position.PREFIX_TEMP + 1, 35.62);
+
+        // fatigue driving event (T330G)
+        verifyAttribute(decoder, buffer(
+                "$$n211,123456789012345,AAA,114,13.595255,99.796598,261202102817,A,11,10,0,146,0.7,11,205027010,145239795,520|5|11FB|080372B7,0000,0000|0000|0000|018B|0506,1|02|3100100123456,0|0|0|0,108,0000,,3,0,,0|0000|0000|0000|0000|0000*0C"),
+                "fatigueType", "02");
+
+        verifyAttribute(decoder, buffer(
+                "$$n211,123456789012345,AAA,114,13.595255,99.796598,261202102817,A,11,10,0,146,0.7,11,205027010,145239795,520|5|11FB|080372B7,0000,0000|0000|0000|018B|0506,1|02|3100100123456,0|0|0|0,108,0000,,3,0,,0|0000|0000|0000|0000|0000*0C"),
+                Position.KEY_ALARM, Position.ALARM_FATIGUE_DRIVING);
+
+        // T366: ignition is wired to input 2
+        decoder.setModelOverride("T366");
+
+        verifyAttribute(decoder, buffer(
+                "$$S174,123456789012345,AAA,35,11.547686,104.920445,261202015902,A,7,29,3,100,1.1,14,156372278,184527981,456|8|27DD|00004274,0200,0001|0000|0000|0198|051B,00000001,,3,,,791,598*CF"),
+                Position.KEY_IGNITION, true);
+
+        // legacy SCG units (old T1/MVT firmware): raw ADC power, 0x0834 -> 27.07 V
+        decoder.setModelOverride("T1");
+
+        verifyAttribute(decoder, buffer(
+                "$$Q156,123456789012345,AAA,35,12.297680,105.246445,261202090521,A,7,10,41,84,1.1,62,134683557,74083159,456|8|4E87|53E1,0400,0016|0016|0000|0A5C|0834,,,1,0000*65"),
+                Position.KEY_POWER, 2100 * 3.3 * 16.0 / 4096.0);
+
+    }
+
 }
