@@ -1,8 +1,18 @@
 package org.traccar.protocol;
 
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.Test;
 import org.traccar.ProtocolTest;
+import org.traccar.helper.Checksum;
+import org.traccar.helper.DataConverter;
 import org.traccar.model.Position;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class XsenseGtr9ProtocolDecoderTest extends ProtocolTest {
 
@@ -176,6 +186,72 @@ public class XsenseGtr9ProtocolDecoderTest extends ProtocolTest {
         verifyAttribute(decoder, binary(
                 "646866134A11E006003356BF1B03DBAD463BC584E8FF015C5B255E53494E50554B53412454484F4E4753554B244D522E5E5E3F3B36303037363433343530373030343734383535443D3236303331393732313130393D3F5F3233313030303337363339303230325D2F62"),
                 Position.KEY_DRIVER_UNIQUE_ID, "%^SINPUKSA$THONGSUK$MR.^^?;6007643450700474855D=260319721109=?_231000376390202");
+    }
+
+    // Real driver license packet (BoxID 4938) with the 4 datetime bytes replaced
+    private static String driverLicensePacket(String datetimeHex) {
+        return "646866134A11E00600" + datetimeHex
+                + "03DBAD463BC584E8FF015C5B255E53494E50554B53412454484F4E4753554B244D522E5E5E3F3B36303037363433343530373030343734383535443D3236303331393732313130393D3F5F3233313030303337363339303230325D2F62";
+    }
+
+    // GPS32 packet (36 bytes data) with the datetime replaced and CRC16 recalculated
+    private static ByteBuf gps32Packet(String header, String flag, String datetimeHex) {
+        ByteBuf buf = Unpooled.wrappedBuffer(DataConverter.parseHex(header + "11" + flag + "0700" + datetimeHex
+                + "0467187C3B9E21D2FE01000D27AE0000000007A800BD000000B640"));
+        int crc = Checksum.crc16(Checksum.CRC16_CCITT_FALSE, buf.nioBuffer());
+        return Unpooled.wrappedBuffer(buf, Unpooled.buffer(2).writeShort(crc));
+    }
+
+    private static void assertServerTime(Position position) {
+        long now = System.currentTimeMillis();
+        assertTrue(Math.abs(position.getFixTime().getTime() - now) < 60_000, "fixTime " + position.getFixTime());
+        assertTrue(Math.abs(position.getDeviceTime().getTime() - now) < 60_000);
+        assertEquals(true, position.getAttributes().get("timeFromServer"));
+    }
+
+    @Test
+    public void testDriverLicenseWithoutFixUsesServerTime() throws Exception {
+
+        var decoder = inject(new XsenseGtr9ProtocolDecoder(null));
+
+        // GPS epoch 1980-01-06 00:00:36 with 2-digit year 80 -> previously decoded as 2080-01-06
+        Position position = (Position) decoder.decode(null, null, binary(driverLicensePacket("A0260012")));
+        assertServerTime(position);
+        assertEquals("A0260012", position.getAttributes().get("originalTime"));
+        assertEquals("%^SINPUKSA$THONGSUK$MR.^^?;6007643450700474855D=260319721109=?_231000376390202",
+                position.getString(Position.KEY_DRIVER_UNIQUE_ID));
+
+        // Filler bytes 7E7E7E80 -> previously decoded as 2063-03-30 15:52:00
+        assertServerTime((Position) decoder.decode(null, null, binary(driverLicensePacket("7E7E7E80"))));
+
+        // Invalid calendar fields (month 0)
+        assertServerTime((Position) decoder.decode(null, null, binary(driverLicensePacket("32000000"))));
+
+        // Normal device time is kept
+        Position normal = (Position) decoder.decode(null, null, binary(driverLicensePacket("3356BF1B")));
+        assertTrue(normal.getFixTime().getTime() < System.currentTimeMillis());
+        assertNull(normal.getAttributes().get("timeFromServer"));
+    }
+
+    @Test
+    public void testGps32FutureTime() throws Exception {
+
+        var decoder = inject(new XsenseGtr9ProtocolDecoder(null));
+
+        // 0x3D56B240 = 2030-10-22 (corrupted year); online report with valid fix -> server time
+        List<?> online = (List<?>) decoder.decode(null, null, gps32Packet("723C2418FC", "EA", "3D56B240"));
+        assertEquals(1, online.size());
+        assertServerTime((Position) online.get(0));
+
+        // Online report without fix -> dropped
+        assertTrue(((List<?>) decoder.decode(null, null, gps32Packet("723C2418FC", "CA", "3D56B240"))).isEmpty());
+
+        // Offline batch -> real time unknown -> dropped
+        assertTrue(((List<?>) decoder.decode(null, null, gps32Packet("733C2418FC", "EA", "3D56B240"))).isEmpty());
+
+        // Normal 2025 time is kept
+        List<?> normal = (List<?>) decoder.decode(null, null, gps32Packet("723C2418FC", "EA", "3356B240"));
+        assertNull(((Position) normal.get(0)).getAttributes().get("timeFromServer"));
     }
 
     @Test
