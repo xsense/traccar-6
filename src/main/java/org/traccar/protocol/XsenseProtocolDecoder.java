@@ -37,6 +37,7 @@ import org.slf4j.LoggerFactory;
 import org.traccar.BaseProtocolDecoder;
 import org.traccar.NetworkMessage;
 import org.traccar.Protocol;
+import org.traccar.helper.FutureTimeFilter;
 import org.traccar.helper.Checksum;
 import org.traccar.model.Position;
 import org.traccar.session.DeviceSession;
@@ -190,8 +191,12 @@ public class XsenseProtocolDecoder extends BaseProtocolDecoder {
     }
 
     @Override
-    protected Object decode(
-            Channel channel, SocketAddress remoteAddress, Object msg) throws Exception {
+    protected Object decode(Channel channel, SocketAddress remoteAddress, Object msg) throws Exception {
+        // GPS epoch 1980 sent as year 80 (2080), sentinel 2099-12-31: server time; offline batch: drop
+        return FutureTimeFilter.apply(decodeMessage(channel, remoteAddress, msg), false);
+    }
+
+    private Object decodeMessage(Channel channel, SocketAddress remoteAddress, Object msg) throws Exception {
 
         ByteBuf buf = (ByteBuf) msg;
 

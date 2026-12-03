@@ -31,6 +31,7 @@ import java.net.SocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.List;
 import java.util.TimeZone;
 
@@ -59,6 +60,10 @@ public class XsenseGtr9ProtocolDecoder extends BaseProtocolDecoder {
     // GPS week rollover constants (1024 weeks = ~19.7 years)
     private static final long GPS_ROLLOVER_PERIOD_MS = 619_315_200_000L; // 1024 weeks in milliseconds
     private static final int GPS_ROLLOVER_YEAR_THRESHOLD = 2008;
+    // Device timestamps further than this ahead of the server clock are treated as invalid.
+    // Seen in production: GPS module default 1980-01-06 sent with a 2-digit year (decoded as 2080),
+    // filler bytes 7E7E7E80 (decoded as 2063-03-30 15:52:00) and corrupted year bits (2027-2034).
+    static final long MAX_FUTURE_TIME_MS = 60 * 60 * 1000L;
 
     public XsenseGtr9ProtocolDecoder(Protocol protocol) {
         super(protocol);
@@ -330,12 +335,27 @@ public class XsenseGtr9ProtocolDecoder extends BaseProtocolDecoder {
         int month = (int) ((datetime >> 21) & 0x0F);
         int year = (int) ((datetime >> 25) & 0x7F) + 2000;
 
-        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
-        calendar.clear();
-        calendar.set(year, month - 1, day, hours, minutes, seconds);
-        applyGpsRollover(calendar, year);
-        position.setFixTime(calendar.getTime());
-         position.setDeviceTime(calendar.getTime());
+        // A driver license swipe is a real-time event. Without a GPS fix the device sends the module
+        // default time (1980-01-06, decoded as 2080) or filler bytes, so fall back to server receive time.
+        Date deviceTime = null;
+        if (month >= 1 && month <= 12 && day >= 1 && day <= 31
+                && hours <= 23 && minutes <= 59 && seconds <= 59) {
+            Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+            calendar.clear();
+            calendar.set(year, month - 1, day, hours, minutes, seconds);
+            applyGpsRollover(calendar, year);
+            deviceTime = calendar.getTime();
+        }
+        Date now = new Date();
+        if (deviceTime == null || isFutureTime(deviceTime, now)) {
+            LOGGER.warn("Driver license time invalid for device {}: raw=0x{} decoded={}, using server time",
+                    deviceSession.getDeviceId(), String.format("%08X", datetime), deviceTime);
+            position.set("originalTime", String.format("%08X", datetime));
+            position.set("timeFromServer", true);
+            deviceTime = now;
+        }
+        position.setFixTime(deviceTime);
+        position.setDeviceTime(deviceTime);
         // Read license data (remaining bytes minus CRC)
         // CRC is the last 2 bytes, so exclude them
         int licenseLength = buf.readableBytes() - 2;
@@ -363,6 +383,37 @@ public class XsenseGtr9ProtocolDecoder extends BaseProtocolDecoder {
         }
 
         return position;
+    }
+
+    static boolean isFutureTime(Date time, Date now) {
+        return time.getTime() - now.getTime() > MAX_FUTURE_TIME_MS;
+    }
+
+    /**
+     * Handle GPS32 records whose device time is in the future (corrupted date bits from the device).
+     * Online records with a valid fix are real-time data, so server time is used instead.
+     * Offline batch records (real time unknown) and records without a fix are dropped.
+     *
+     * @return false if the record must be dropped
+     */
+    private boolean handleFutureTime(Position position, DeviceSession deviceSession, boolean offline) {
+        Date now = new Date();
+        Date deviceTime = position.getDeviceTime();
+        if (deviceTime == null || !isFutureTime(deviceTime, now)) {
+            return true;
+        }
+        if (offline || !position.getValid()) {
+            LOGGER.warn("Position dropped: future device time {} for device {} (offline={}, valid={})",
+                    deviceTime, deviceSession.getDeviceId(), offline, position.getValid());
+            return false;
+        }
+        LOGGER.warn("Future device time {} for device {}, using server time",
+                deviceTime, deviceSession.getDeviceId());
+        position.set("originalTime", deviceTime.getTime());
+        position.set("timeFromServer", true);
+        position.setDeviceTime(now);
+        position.setFixTime(now);
+        return true;
     }
 
     /**
@@ -398,6 +449,10 @@ public class XsenseGtr9ProtocolDecoder extends BaseProtocolDecoder {
                     LOGGER.warn("Position rejected: deviceTime is null for device {}",
                             deviceSession.getDeviceId());
                     continue; // Skip this position
+                }
+                if (!handleFutureTime(position, deviceSession,
+                        messageType == M_TINI_BATCH_OFFLINE_POSITION_REPORT_ENHIO)) {
+                    continue;
                 }
 
                 // Mark batch data type with custom attribute (not using outdated flag)
@@ -565,7 +620,7 @@ public class XsenseGtr9ProtocolDecoder extends BaseProtocolDecoder {
 
         // First 32 bytes: GPS32 record
         Position position = decodeSiemensGps32Record(deviceSession, buf);
-        if (position == null) {
+        if (position == null || !handleFutureTime(position, deviceSession, false)) {
             return null;
         }
 
