@@ -59,6 +59,8 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(MeitrackProtocolDecoder.class);
 
+    private static final int RAW_ADC_BATTERY_THRESHOLD = 1000;
+
     private static final Pattern PATTERN = new PatternBuilder()
             .text("$$").expression(".")          // flag
             .number("d+,")                       // length
@@ -234,8 +236,17 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                     position.set(Position.KEY_POWER, parser.nextHexInt(0) * 3.3 * 16.0 / 4096.0);
                 }
                 default -> {
-                    position.set(Position.KEY_BATTERY, parser.nextHexInt() / 100.0);
-                    position.set(Position.KEY_POWER, parser.nextHexInt(0) / 100.0);
+                    int battery = parser.nextHexInt();
+                    int power = parser.nextHexInt(0);
+                    if (battery > RAW_ADC_BATTERY_THRESHOLD) {
+                        // old firmware (e.g. T1) reports raw 12-bit ADC values instead of volts * 100;
+                        // a backup battery cannot exceed ~4.3 V (430), so a larger value must be raw ADC
+                        position.set(Position.KEY_BATTERY, battery * 3.3 * 2.0 / 4096.0);
+                        position.set(Position.KEY_POWER, power * 3.3 * 16.0 / 4096.0);
+                    } else {
+                        position.set(Position.KEY_BATTERY, battery / 100.0);
+                        position.set(Position.KEY_POWER, power / 100.0);
+                    }
                 }
             }
 
