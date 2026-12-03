@@ -29,6 +29,7 @@ import org.slf4j.LoggerFactory;
 import org.traccar.BaseProtocolDecoder;
 import org.traccar.NetworkMessage;
 import org.traccar.Protocol;
+import org.traccar.helper.FutureTimeFilter;
 import org.traccar.helper.BitUtil;
 import org.traccar.helper.DateBuilder;
 import org.traccar.helper.DateUtil;
@@ -73,6 +74,11 @@ public class HowenProtocolDecoder extends BaseProtocolDecoder {
 
     @Override
     protected Object decode(Channel channel, SocketAddress remoteAddress, Object msg) throws Exception {
+        // Sentinel timestamps (decoded as 2047-11-29 17:00 UTC): use server time
+        return FutureTimeFilter.apply(decodeMessage(channel, remoteAddress, msg), false);
+    }
+
+    private Object decodeMessage(Channel channel, SocketAddress remoteAddress, Object msg) throws Exception {
 
         ByteBuf buf = (ByteBuf) msg;
 
