@@ -62,6 +62,8 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
     private static final int RAW_ADC_BATTERY_THRESHOLD = 1000;
 
     // TACs of the XS.Smart Alpha MDVR (Meitrack MD500/MD500S) fleet; these units wire ignition to input 2
+    private static final int MDVR_BATTERY_LEVEL_MAX = 100;
+
     private static final Set<String> MDVR_IMEI_PREFIXES = Set.of("869409", "861778", "864281");
 
     private static final Pattern PATTERN = new PatternBuilder()
@@ -775,8 +777,10 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                     case 0x17 -> position.set(Position.PREFIX_ADC + 2, buf.readUnsignedShortLE());
                     case 0x19 -> {
                         int battery = buf.readUnsignedShortLE();
-                        if (mdvr) {
-                            position.set(Position.KEY_BATTERY_LEVEL, battery); // MDVR: battery level, not volts
+                        if (mdvr && battery <= MDVR_BATTERY_LEVEL_MAX) {
+                            // XS.Smart Alpha MDVR firmware reports a small battery level (legacy battery_lv);
+                            // the MDVR protocol spec (AD4) is volts * 100, which is always above this limit
+                            position.set(Position.KEY_BATTERY_LEVEL, battery);
                         } else {
                             position.set(Position.KEY_BATTERY, battery * 0.01);
                         }
