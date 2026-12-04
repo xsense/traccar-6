@@ -132,12 +132,87 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
             case 23 -> Position.ALARM_POWER_CUT;
             case 28 -> Position.ALARM_GPS_ANTENNA_CUT;
             case 36 -> Position.ALARM_TOW;
+            case 40 -> Position.ALARM_POWER_OFF;
             case 44 -> Position.ALARM_JAMMING;
+            case 50, 51, 137 -> Position.ALARM_TEMPERATURE;
+            case 54 -> Position.ALARM_FUEL_LEAK;
             case 78 -> Position.ALARM_ACCIDENT;
+            case 81 -> Position.ALARM_REMOVING;
             case 90, 91 -> Position.ALARM_CORNERING;
             case 129 -> Position.ALARM_BRAKING;
             case 130 -> Position.ALARM_ACCELERATION;
+            case 131 -> Position.ALARM_HIGH_RPM;
+            case 133 -> Position.ALARM_IDLE;
             case 135 -> Position.ALARM_FATIGUE_DRIVING;
+            case 140 -> Position.ALARM_FAULT;
+            default -> null;
+        };
+    }
+
+    // event names from the MEITRACK GPRS protocol event code table; periodic reports (31, 33, 34, 35)
+    // are left out to keep regular positions small
+    private static String decodeEventName(int event) {
+        return switch (event) {
+            case 1 -> "sos";
+            case 2 -> "input2Active";
+            case 3 -> "input3Active";
+            case 4 -> "input4Active";
+            case 5 -> "input5Active";
+            case 9 -> "input1Inactive";
+            case 10 -> "input2Inactive";
+            case 11 -> "input3Inactive";
+            case 12 -> "input4Inactive";
+            case 13 -> "input5Inactive";
+            case 17 -> "lowBattery";
+            case 18 -> "lowExternalPower";
+            case 19 -> "speeding";
+            case 20 -> "enterGeofence";
+            case 21 -> "exitGeofence";
+            case 22 -> "externalPowerOn";
+            case 23 -> "externalPowerCut";
+            case 24 -> "gpsSignalLost";
+            case 25 -> "gpsSignalRecovery";
+            case 26 -> "enterSleep";
+            case 27 -> "exitSleep";
+            case 28 -> "gpsAntennaCut";
+            case 29 -> "deviceReboot";
+            case 32 -> "headingChange";
+            case 36 -> "tow";
+            case 37 -> "driverChanged";
+            case 39 -> "picture";
+            case 40 -> "powerOff";
+            case 41 -> "stopMoving";
+            case 42 -> "startMoving";
+            case 44 -> "gsmJammed";
+            case 50 -> "temperatureHigh";
+            case 51 -> "temperatureLow";
+            case 52 -> "fuelFull";
+            case 53 -> "fuelEmpty";
+            case 54 -> "fuelStolen";
+            case 56 -> "armed";
+            case 57 -> "disarmed";
+            case 58 -> "stealing";
+            case 63 -> "gsmNoJamming";
+            case 78 -> "impact";
+            case 81 -> "dropOff";
+            case 90 -> "sharpTurnLeft";
+            case 91 -> "sharpTurnRight";
+            case 114 -> "fatigueDriving";
+            case 129 -> "harshBraking";
+            case 130 -> "harshAcceleration";
+            case 131 -> "rpmOverSpeed";
+            case 132 -> "rpmNormal";
+            case 133 -> "parkingOvertime";
+            case 134 -> "parkingOvertimeRecovery";
+            case 135 -> "fatigueDriving";
+            case 136 -> "fatigueRestOvertime";
+            case 137 -> "engineOverheat";
+            case 138 -> "speedNormal";
+            case 139 -> "maintenance";
+            case 140 -> "engineError";
+            case 141 -> "readyStatusError";
+            case 142 -> "healthInspect";
+            case 143 -> "lowFuel";
             default -> null;
         };
     }
@@ -186,6 +261,7 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
 
         int event = parser.nextInt();
         position.set(Position.KEY_EVENT, event);
+        position.set("eventName", decodeEventName(event));
         position.addAlarm(decodeAlarm(event));
         decodeTrailer(position, event);
 
