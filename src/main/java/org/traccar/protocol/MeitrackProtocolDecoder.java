@@ -178,7 +178,7 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
             case 29 -> "deviceReboot";
             case 32 -> "headingChange";
             case 36 -> "tow";
-            case 37 -> "rfid";
+            case 37 -> "driverChanged";
             case 39 -> "picture";
             case 40 -> "powerOff";
             case 41 -> "stopMoving";

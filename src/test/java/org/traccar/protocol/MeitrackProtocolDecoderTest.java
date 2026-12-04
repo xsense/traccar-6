@@ -281,6 +281,11 @@ public class MeitrackProtocolDecoderTest extends ProtocolTest {
                 "$$A236,864606049703928,AAA,35,14.932186,102.055195,261204021758,A,10,19,34,328,0.7,217,15007432,31932947,520|5|1DB2|0AA10814,0600,0000|00E4|0000|0187|0A2F,00000001,0|0|0|0|0|0|0|0,108,0000,,3,0,,0|0000|0000|0000|0000|0000,ACC|20|176,BUF|0|8192*00"),
                 "eventName", null);
 
+        // card swipe (event 37) uses the same event name as other protocols
+        verifyAttribute(decoder, buffer(
+                "$$l338,864507038111992,AAA,37,17.478185,104.717835,261204021811,A,11,19,0,0,0.7,144,37599562,13306265,520|5|1DB8|0A8D3D8B,0400,0000|00EE|0000|018F|0AF5,%  ^CHATIPA$SURAPONG$MR.^^?|;6007641499900086303=270619881115=?|+24            1            0004864  40900?,0|0|0|0|0|0|0|0,108,0000,,3,0,,0|0000|0000|0000|0000|0000,ACC|20|176,BUF|0|8192*6F"),
+                "eventName", "driverChanged");
+
         // T366 (protocol version 3) without a device model: ignition is wired to input 2 (bit 1)
         verifyAttribute(decoder, buffer(
                 "$$S174,868998030732040,AAA,35,11.547686,104.920445,261202015902,A,7,29,3,100,1.1,14,156372278,184527981,456|8|27DD|00004274,0200,0001|0000|0000|0198|051B,00000001,,3,,,791,598*CF"),
