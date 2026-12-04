@@ -263,6 +263,20 @@ public class MeitrackProtocolDecoderTest extends ProtocolTest {
                 "$$n211,123456789012345,AAA,114,13.595255,99.796598,261202102817,A,11,10,0,146,0.7,11,205027010,145239795,520|5|11FB|080372B7,0000,0000|0000|0000|018B|0506,1|02|3100100123456,0|0|0|0,108,0000,,3,0,,0|0000|0000|0000|0000|0000*0C"),
                 "fatigueType", "02");
 
+        // T366 (protocol version 3) without a device model: ignition is wired to input 2 (bit 1)
+        verifyAttribute(decoder, buffer(
+                "$$S174,868998030732040,AAA,35,11.547686,104.920445,261202015902,A,7,29,3,100,1.1,14,156372278,184527981,456|8|27DD|00004274,0200,0001|0000|0000|0198|051B,00000001,,3,,,791,598*CF"),
+                Position.KEY_IGNITION, true);
+
+        verifyAttribute(decoder, buffer(
+                "$$L173,868998030732040,AAA,35,11.544793,104.909863,261202020551,A,9,30,0,243,0.8,3,156373511,184528388,456|8|27E0|00002820,0000,0001|0000|0000|017C|0088,00000001,,3,,,297,564*77"),
+                Position.KEY_IGNITION, false);
+
+        // other models (protocol 1/108) keep ignition on input 3 (bit 2); input 2 is used for PTO
+        verifyAttribute(decoder, buffer(
+                "$$R170,864507031089120,AAA,35,12.723653,101.225185,261203031908,A,12,10,0,102,0.8,55,219683266,278301160,520|5|15E8|09C567F0,0200,0000|0000|0000|0189|0A69,00000001,,1,0000*E6"),
+                Position.KEY_IGNITION, false);
+
         // old firmware (T1) without a device model reports raw ADC battery/power: apply the T1 formula
         verifyAttribute(decoder, buffer(
                 "$$O249,013950004377991,AAA,35,13.893925,100.665781,261202103419,A,11,19,0,0,0.7,0,7409822,9850702,520|3|03F7|0285D3D8,0400,0000|0000|0000|0A66|077A,00000001,0|0|0|0|0|0|0|0,108,0000,,3,0,,0|0000|0000|0000|0000|0000*A0"),

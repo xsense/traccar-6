@@ -150,10 +150,20 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
         }
     }
 
-    private int getIgnitionBit(DeviceSession deviceSession) {
+    private int getIgnitionBit(DeviceSession deviceSession, String sentence) {
         // T366 installations wire ignition to input 2 (bit 1), other models to input 3 (bit 2)
         String model = Objects.requireNonNullElse(getDeviceModel(deviceSession), "").toUpperCase();
+        if (model.isEmpty()) {
+            return isT366Sentence(sentence) ? 1 : 2;
+        }
         return model.startsWith("T366") ? 1 : 2;
+    }
+
+    // T366 reports protocol version 3 in the 22nd field of AAA messages
+    // (T333/T388/T330G report 1 or 108), so it can be recognised without a device model
+    static boolean isT366Sentence(String sentence) {
+        String[] fields = sentence.split(",", 23);
+        return fields.length >= 22 && fields[2].equals("AAA") && fields[21].equals("3");
     }
 
     private Position decodeRegular(Channel channel, SocketAddress remoteAddress, ByteBuf buf) {
@@ -208,7 +218,7 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
         }
         int input = parser.nextHexInt();
         position.set(Position.KEY_INPUT, input);
-        position.set(Position.KEY_IGNITION, BitUtil.check(input, getIgnitionBit(deviceSession)));
+        position.set(Position.KEY_IGNITION, BitUtil.check(input, getIgnitionBit(deviceSession, original)));
         position.set(Position.KEY_OUTPUT, parser.nextHexInt());
 
         if (parser.hasNext(2)) {
