@@ -61,6 +61,11 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
 
     private static final int RAW_ADC_BATTERY_THRESHOLD = 1000;
 
+    // TACs of the XS.Smart Alpha MDVR (Meitrack MD500/MD500S) fleet; these units wire ignition to input 2
+    private static final int MDVR_BATTERY_LEVEL_MAX = 100;
+
+    private static final Set<String> MDVR_IMEI_PREFIXES = Set.of("869409", "861778", "864281");
+
     private static final Pattern PATTERN = new PatternBuilder()
             .text("$$").expression(".")          // flag
             .number("d+,")                       // length
@@ -232,6 +237,21 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
             return isT366Sentence(sentence) ? 1 : 2;
         }
         return model.startsWith("T366") ? 1 : 2;
+    }
+
+    // MDVR (Meitrack MD500/MD500S): device model starting with "MD", or no model and an MDVR IMEI prefix.
+    // In binary (CCE) messages MDVR wires ignition to input 2 (bit 1) and reports 0x19 as a battery level,
+    // matching the legacy xs01 gateway; other devices keep input 3 (bit 2) and 0x19 as volts * 100
+    private boolean isMdvr(DeviceSession deviceSession, String imei) {
+        String model = Objects.requireNonNullElse(getDeviceModel(deviceSession), "").toUpperCase();
+        if (model.isEmpty()) {
+            return isMdvrImei(imei);
+        }
+        return model.startsWith("MD");
+    }
+
+    static boolean isMdvrImei(String imei) {
+        return imei != null && imei.length() >= 6 && MDVR_IMEI_PREFIXES.contains(imei.substring(0, 6));
     }
 
     // T366 reports protocol version 3 in the 22nd field of AAA messages
@@ -689,6 +709,9 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
             return null;
         }
 
+        boolean mdvr = isMdvr(deviceSession, imei);
+        int ignitionBit = mdvr ? 1 : 2;
+
         long remainingCache = buf.readUnsignedIntLE(); // remaining cache records on device
         int count = buf.readUnsignedShortLE(); // number of data packets in this message
 
@@ -725,7 +748,7 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                     case 0x15 -> {
                         int input = buf.readUnsignedByte();
                         position.set(Position.KEY_INPUT, input);
-                        position.set(Position.KEY_IGNITION, BitUtil.check(input, 2));
+                        position.set(Position.KEY_IGNITION, BitUtil.check(input, ignitionBit));
                     }
                     case 0x47 -> {
                         int lockState = buf.readUnsignedByte();
@@ -749,9 +772,19 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                     case 0x09 -> position.setCourse(buf.readUnsignedShortLE());
                     case 0x0A -> position.set(Position.KEY_HDOP, buf.readUnsignedShortLE());
                     case 0x0B -> position.setAltitude(buf.readShortLE());
-                    case 0x16 -> position.set(Position.PREFIX_ADC + 1, buf.readUnsignedShortLE() * 0.01);
-                    case 0x17 -> position.set(Position.PREFIX_ADC + 2, buf.readUnsignedShortLE() * 0.01);
-                    case 0x19 -> position.set(Position.KEY_BATTERY, buf.readUnsignedShortLE() * 0.01);
+                    // raw ADC values, same as the ASCII path (fuel sensors are calibrated on raw values)
+                    case 0x16 -> position.set(Position.PREFIX_ADC + 1, buf.readUnsignedShortLE());
+                    case 0x17 -> position.set(Position.PREFIX_ADC + 2, buf.readUnsignedShortLE());
+                    case 0x19 -> {
+                        int battery = buf.readUnsignedShortLE();
+                        if (mdvr && battery <= MDVR_BATTERY_LEVEL_MAX) {
+                            // XS.Smart Alpha MDVR firmware reports a small battery level (legacy battery_lv);
+                            // the MDVR protocol spec (AD4) is volts * 100, which is always above this limit
+                            position.set(Position.KEY_BATTERY_LEVEL, battery);
+                        } else {
+                            position.set(Position.KEY_BATTERY, battery * 0.01);
+                        }
+                    }
                     case 0x1A -> position.set(Position.KEY_POWER, buf.readUnsignedShortLE() * 0.01);
                     case 0x29 -> position.set(Position.KEY_FUEL_LEVEL, buf.readUnsignedShortLE() * 0.01);
                     case 0x40 -> {
@@ -817,7 +850,7 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                     }
                     case 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31 -> {
                         buf.readUnsignedByte(); // label
-                        position.set(Position.PREFIX_TEMP + (id - 0x2A), buf.readShortLE() * 0.01);
+                        position.set(Position.PREFIX_TEMP + (id - 0x2A + 1), buf.readShortLE() * 0.01); // temp1..temp8
                     }
                     case 0x4B -> buf.skipBytes(length); // network information
                     case 0x39 -> { // Driver unique ID (mag card)
@@ -834,8 +867,18 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                             }
                         }
                     }
-                    case 0x49 -> { // Cameras status: <ID_Len><Number><Status(8 bytes bitmask)>
-                        if (length >= 10) {
+                    case 0x49 -> { // Cameras status: [<ID_Len>]<Number><Status(8 bytes bitmask)>
+                        if (length == 9) { // MDVR: <Number><Status(8)>
+                            byte[] data = new byte[length];
+                            buf.getBytes(buf.readerIndex(), data);
+                            position.set("cameraStatus", reverseHex(data));
+                            int supported = buf.readUnsignedByte();
+                            long mask = buf.readLongLE();
+                            position.set("camerasSupported", supported);
+                            position.set("camerasMask", mask);
+                            long limitMask = supported >= 64 ? -1L : (1L << supported) - 1;
+                            position.set("camerasConnected", Long.bitCount(mask & limitMask));
+                        } else if (length >= 10) {
                             int idLen = buf.readUnsignedByte();
                             int supported = buf.readUnsignedByte();
                             long mask = buf.readLongLE(); // little-endian bit order
@@ -960,6 +1003,15 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
         }
 
         return positions;
+    }
+
+    // hex of the bytes in reverse order, as the legacy gateway reported camera status (CRS)
+    private static String reverseHex(byte[] data) {
+        StringBuilder result = new StringBuilder(data.length * 2);
+        for (int i = data.length - 1; i >= 0; i--) {
+            result.append(String.format("%02X", data[i] & 0xFF));
+        }
+        return result.toString();
     }
 
     private void requestPhotoPacket(Channel channel, SocketAddress remoteAddress, String imei, String file, int index) {
