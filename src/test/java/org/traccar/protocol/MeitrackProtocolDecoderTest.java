@@ -16,6 +16,11 @@ public class MeitrackProtocolDecoderTest extends ProtocolTest {
 
         var decoder = inject(new MeitrackProtocolDecoder(null));
 
+        // odometer above Integer.MAX_VALUE (SWIT-1001)
+        verifyAttribute(decoder, buffer(
+                "$$F205,863835000000000,AAA,33,14.337291,100.647630,261207020259,A,11,17,28,350,0.7,2,2197735966,201971043,520|5|0E11|08FDA5F5,0400,0000|0084|0000|018D|0AE4,,0|0|0|0,108,1C0A,,3,0,,0|0000|0000|0000|0000|0000*5E"),
+                Position.KEY_ODOMETER, 2197735966L);
+
         verifyAttribute(decoder, buffer(
                 "$$R233,868998030372235,AAA,28,13.905005,100.529868,261112094247,A,4,13,1,0,4.2,42,138938,4499605,520|3|2337|028CDC97,0600,0000|0000|0000|0182|0422,,0|0|0|0|0|0|0|0,108,0000,01171F,3,0,,0|0000|0000|0000|0000|0000,ACC|540|880,BUF|0|8192*2F"),
                 Position.KEY_ALARM, Position.ALARM_GPS_ANTENNA_CUT);
