@@ -302,7 +302,7 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
 
         position.setAltitude(parser.nextDouble());
 
-        position.set(Position.KEY_ODOMETER, parser.nextInt());
+        position.set(Position.KEY_ODOMETER, parser.nextLong());
         position.set("runtime", parser.next());
 
         int mcc = parser.nextInt();
