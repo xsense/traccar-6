@@ -24,6 +24,7 @@ import jakarta.inject.Singleton;
 import org.traccar.config.Config;
 import org.traccar.database.BufferingManager;
 import org.traccar.database.NotificationManager;
+import org.traccar.forward.IngestTag;
 import org.traccar.handler.BasePositionHandler;
 import org.traccar.handler.ComputedAttributesHandler;
 import org.traccar.handler.CopyAttributesHandler;
@@ -138,6 +139,7 @@ public class ProcessingHandler extends ChannelInboundHandlerAdapter implements B
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
         if (msg instanceof Position position) {
+            IngestTag.stamp(ctx.channel(), position);
             bufferingManager.accept(ctx, position);
         } else {
             super.channelRead(ctx, msg);

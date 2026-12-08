@@ -17,6 +17,7 @@ package org.traccar.forward;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -34,6 +35,7 @@ public class PositionForwarderKafka implements PositionForwarder {
     private final ObjectMapper objectMapper;
 
     private final String topic;
+    private final IngestTag ingestTag;
     private static final Logger LOGGER = LoggerFactory.getLogger(EventForwarderKafka.class);
 
 
@@ -46,13 +48,16 @@ public class PositionForwarderKafka implements PositionForwarder {
         properties.put("value.serializer", StringSerializer.class.getName());
         producer = new KafkaProducer<>(properties);
         topic = config.getString(Keys.FORWARD_TOPIC);
+        ingestTag = IngestTag.fromConfig(config);
     }
 
     @Override
     public void forward(PositionData positionData, ResultHandler resultHandler) {
         try {
             String key = Long.toString(positionData.getDevice().getId());
-            String value = KafkaPayloadSerializer.serialize(objectMapper, positionData);
+            ObjectNode ingest = ingestTag != null && positionData.getPosition() != null
+                    ? ingestTag.toJson(objectMapper, positionData.getPosition()) : null;
+            String value = KafkaPayloadSerializer.serialize(objectMapper, positionData, ingest);
             LOGGER.debug("Forwarding position to Kafka topic {}: key={}, value={}", topic, key, value);
             producer.send(new ProducerRecord<>(topic, key, value));
             resultHandler.onResult(true, null);
