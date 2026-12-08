@@ -339,6 +339,58 @@ public class Position extends Message {
         }
     }
 
+    private Integer ingestPort;
+
+    /**
+     * Local port of the connection the position was received on. Transient: not stored or serialized,
+     * only used to build the Kafka ingest tag.
+     */
+    @JsonIgnore
+    @QueryIgnore
+    public Integer getIngestPort() {
+        return ingestPort;
+    }
+
+    @JsonIgnore
+    @QueryIgnore
+    public void setIngestPort(Integer ingestPort) {
+        this.ingestPort = ingestPort;
+    }
+
+    private String ingestTransport;
+
+    /**
+     * Transport of the receiving connection ("tcp" or "udp"). Transient, see {@link #getIngestPort()}.
+     */
+    @JsonIgnore
+    @QueryIgnore
+    public String getIngestTransport() {
+        return ingestTransport;
+    }
+
+    @JsonIgnore
+    @QueryIgnore
+    public void setIngestTransport(String ingestTransport) {
+        this.ingestTransport = ingestTransport;
+    }
+
+    private Date ingestTime;
+
+    /**
+     * Time the decoded position entered the processing pipeline. Transient, see {@link #getIngestPort()}.
+     */
+    @JsonIgnore
+    @QueryIgnore
+    public Date getIngestTime() {
+        return ingestTime;
+    }
+
+    @JsonIgnore
+    @QueryIgnore
+    public void setIngestTime(Date ingestTime) {
+        this.ingestTime = ingestTime;
+    }
+
     @JsonIgnore
     @QueryIgnore
     @Override

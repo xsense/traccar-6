@@ -36,8 +36,24 @@ public final class KafkaPayloadSerializer {
     }
 
     public static String serialize(ObjectMapper objectMapper, Object value) throws JsonProcessingException {
-        JsonNode tree = objectMapper.readTree(objectMapper.writeValueAsString(value));
-        return objectMapper.writeValueAsString(expand(objectMapper, tree));
+        return serialize(objectMapper, value, null);
+    }
+
+    /**
+     * Same as {@link #serialize(ObjectMapper, Object)}, additionally adding {@code ingest} under
+     * {@code position.attributes}. Purely additive: nothing is added if the payload has no position attributes
+     * object or if the device already reported an attribute named {@code ingest}.
+     */
+    public static String serialize(
+            ObjectMapper objectMapper, Object value, ObjectNode ingest) throws JsonProcessingException {
+        JsonNode tree = expand(objectMapper, objectMapper.readTree(objectMapper.writeValueAsString(value)));
+        if (ingest != null && !ingest.isEmpty()) {
+            JsonNode attributes = tree.path("position").path("attributes");
+            if (attributes.isObject() && !attributes.has(IngestTag.KEY_INGEST)) {
+                ((ObjectNode) attributes).set(IngestTag.KEY_INGEST, ingest);
+            }
+        }
+        return objectMapper.writeValueAsString(tree);
     }
 
     private static JsonNode expand(ObjectMapper objectMapper, JsonNode node) {

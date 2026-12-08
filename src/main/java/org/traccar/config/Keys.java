@@ -945,6 +945,23 @@ public final class Keys {
             "positions");
 
     /**
+     * Add an ingest tag (receiver, pod, port, transport, protocol, receivedAt) to Kafka position payloads as
+     * position.attributes.ingest. Enabled by default; the field is additive and not stored in the database.
+     */
+    public static final ConfigKey<Boolean> FORWARD_INGEST_ENABLE = new BooleanConfigKey(
+            "forward.ingest.enable",
+            List.of(KeyType.CONFIG),
+            true);
+
+    /**
+     * Receiver name reported in the Kafka ingest tag.
+     */
+    public static final ConfigKey<String> FORWARD_INGEST_RECEIVER = new StringConfigKey(
+            "forward.ingest.receiver",
+            List.of(KeyType.CONFIG),
+            "traccar-v6");
+
+    /**
      * URL to forward positions. Data is passed through URL parameters. For example, {uniqueId} for device identifier,
      * {latitude} and {longitude} for coordinates.
      */
