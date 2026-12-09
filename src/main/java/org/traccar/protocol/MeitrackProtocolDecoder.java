@@ -723,11 +723,11 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
 
             Network network = new Network();
 
-            int recordLength = buf.readUnsignedShortLE(); // total record length (includes header)
-            int recordIndex = buf.readUnsignedShortLE(); // record index
-            position.set(Position.KEY_INDEX, recordIndex);
+            int recordLength = buf.readUnsignedShortLE(); // length of the record after this field
             int recordStart = buf.readerIndex();
-            int recordEnd = recordStart + Math.max(0, recordLength - 4); // subtract length and index bytes already read
+            int recordEnd = recordStart + recordLength; // the length covers the ID count and all ID sections
+            int recordIndex = buf.readUnsignedShortLE(); // number of IDs in the record
+            position.set(Position.KEY_INDEX, recordIndex);
             int event = 0;
             int paramCount = buf.readUnsignedByte();
             for (int j = 0; j < paramCount; j++) {
@@ -852,6 +852,12 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
             for (int j = 0; j < paramCount; j++) {
                 int id = readCceId(buf);
                 int length = buf.readUnsignedByte();
+                boolean alcoholValid = length >= ALCOHOL_LENGTH || event == ALCOHOL_EVENT;
+                if (id == 0x6C && length < ALCOHOL_LENGTH) {
+                    // MD500S Y11 firmware sends 0x01 instead of the length (0x0E) and fills the payload
+                    // with stale bytes unless the record is the breath test result (event 202)
+                    length = ALCOHOL_LENGTH;
+                }
                 int end = buf.readerIndex() + length;
                 switch (id) {
                     case 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25 -> {
@@ -1000,7 +1006,11 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                         }
                     }
                     case 0x6A -> decodeTripSummary(position, buf, length);
-                    case 0x6C -> decodeAlcohol(position, buf, length);
+                    case 0x6C -> {
+                        if (alcoholValid) {
+                            decodeAlcohol(position, buf, length);
+                        }
+                    }
                     case 0xF82E -> decodeOverspeedStatistics(position, buf, length);
                     case 0xFE2A -> { // A84 supplementary info: <minor event><activation time, s>
                         if (length >= 5) {
@@ -1025,13 +1035,13 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                 buf.readerIndex(end); // always continue at the next ID, whatever the case consumed
             }
 
-            // Safety: if record length boundary was provided
-            // and we over-read (due to unknown param mismatch), skip to end
-            if (recordLength > 0) {
-                int over = recordEnd - buf.readerIndex();
-                if (over > 0 && over < recordLength) {
-                    buf.skipBytes(over);
-                }
+            // always continue at the next record, even if an ID was shorter or longer than declared
+            if (recordLength > 2 && recordEnd <= buf.writerIndex()) {
+                buf.readerIndex(recordEnd);
+            }
+
+            if (position.getFixTime() == null) {
+                getLastLocation(position, null); // a record without time must not reach the handlers
             }
 
             if (network.getCellTowers() != null || network.getWifiAccessPoints() != null) {
@@ -1044,6 +1054,8 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
     }
 
     private static final long CCE_EPOCH = 946684800; // 2000-01-01 00:00:00 UTC
+    private static final int ALCOHOL_LENGTH = 14; // CCE ID 0x6C payload after the length byte
+    private static final int ALCOHOL_EVENT = 202; // custom event 2: breath test result
 
     // CCE parameter IDs are one byte, or two bytes when prefixed with 0xFE or 0xF8 (e.g. 0xFE31, 0xF82E)
     private static int readCceId(ByteBuf buf) {
@@ -1064,7 +1076,7 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
     // CCE ID 0x6C (MD500S alcohol sensor):
     // <version 1><start time 4><end time 4><concentration 2><alarm threshold 2><breath state 1>
     private static void decodeAlcohol(Position position, ByteBuf buf, int length) {
-        if (length < 14) {
+        if (length < ALCOHOL_LENGTH) {
             return;
         }
         position.set("alcoholVersion", buf.readUnsignedByte());
