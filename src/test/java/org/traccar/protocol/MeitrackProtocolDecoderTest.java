@@ -6,6 +6,7 @@ import org.traccar.model.Position;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -636,6 +637,55 @@ public class MeitrackProtocolDecoderTest extends ProtocolTest {
         assertTrue(MeitrackProtocolDecoder.isMdvrImei("864281046874260"));
         assertFalse(MeitrackProtocolDecoder.isMdvrImei("864606044993987"));
         assertFalse(MeitrackProtocolDecoder.isMdvrImei(null));
+    }
+
+    @Test
+    public void testDecodeMdvrCceAlcoholAndNewIds() throws Exception {
+
+        var decoder = inject(new MeitrackProtocolDecoder(null));
+
+        // MD500S CCE record (MEITRACK MDVR GPRS Protocol 2026): alcohol sensor 0x6C,
+        // overspeed statistics 0xF82E (sample from the spec), trip summary 0x6A, fatigue time 0xFE2F
+        var result = (List<?>) decoder.decode(null, null, binary(
+                "2424613136332C3836343238313034363837343236302C4343452C" + "00000000" + "0100"
+                + "6C00" + "0C00"
+                + "03" + "0501" + "060A" + "1502"
+                + "02" + "083C00" + "402300"
+                + "04" + "02A00BD100" + "032082FD05" + "04495DFE2E" + "FE2F100E0000"
+                + "03"
+                + "6C0E01" + "495DFE2E" + "4D5DFE2E" + "5000" + "3200" + "03"
+                + "F82E20" + "495DFE2E" + "085DCC06" + "2E795701" + "5A5DFE2E" + "A35CCC06" + "3B795701"
+                + "11000000" + "9501" + "9501"
+                + "6A0F01" + "E8030000" + "3C000000" + "3C00" + "5000" + "6400"
+                + "2A30300D0A"));
+
+        assertEquals(1, result.size());
+        var position = (Position) result.get(0);
+        var attributes = position.getAttributes();
+
+        assertEquals(13.7, position.getLatitude(), 0.000001);
+        assertEquals(100.5, position.getLongitude(), 0.000001);
+        assertEquals(35, attributes.get(Position.KEY_EVENT));
+        assertEquals(3600L, attributes.get("fatigueDrivingTime"));
+
+        assertEquals((short) 1, ((Number) attributes.get("alcoholVersion")).shortValue());
+        assertEquals((946684800L + 788421961L) * 1000, attributes.get("alcoholStartTime"));
+        assertEquals((946684800L + 788421965L) * 1000, attributes.get("alcoholEndTime"));
+        assertEquals(80, attributes.get("alcoholConcentration"));
+        assertEquals(50, attributes.get("alcoholThreshold"));
+        assertEquals(3, ((Number) attributes.get("alcoholState")).intValue());
+        assertTrue(((String) attributes.get(Position.KEY_ALARM)).contains(Position.ALARM_ALCOHOL));
+
+        assertEquals((946684800L + 788421961L) * 1000, attributes.get("overspeedStartTime"));
+        assertEquals(114.056456, (Double) attributes.get("overspeedStartLongitude"), 0.000001);
+        assertEquals(22.509870, (Double) attributes.get("overspeedStartLatitude"), 0.000001);
+        assertEquals(17L, attributes.get("overspeedDuration"));
+        assertEquals(40.5, (Double) attributes.get("overspeedMaxSpeed"), 0.01);
+
+        assertEquals(1000L, attributes.get("tripDistance"));
+        assertEquals(60L, attributes.get("tripDuration"));
+        assertEquals(80, attributes.get("tripMaxSpeed"));
+        assertEquals(1.0, (Double) attributes.get("tripFuelConsumption"), 0.001);
     }
 
 }

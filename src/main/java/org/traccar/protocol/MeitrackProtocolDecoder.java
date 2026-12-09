@@ -731,8 +731,7 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
             int event = 0;
             int paramCount = buf.readUnsignedByte();
             for (int j = 0; j < paramCount; j++) {
-                boolean extension = buf.getUnsignedByte(buf.readerIndex()) == 0xFE;
-                int id = extension ? buf.readUnsignedShort() : buf.readUnsignedByte();
+                int id = readCceId(buf);
                 switch (id) {
                     case 0x01 -> {
                         event = buf.readUnsignedByte();
@@ -756,7 +755,15 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                             position.set(Position.KEY_LOCK, lockState == 2);
                         }
                     }
+                    case 0x1B -> position.set(Position.KEY_GEOFENCE, buf.readUnsignedByte());
+                    case 0x27 -> position.set("temperatureSensor", buf.readUnsignedByte());
+                    case 0x93 -> position.set("clutchSwitch", buf.readUnsignedByte());
+                    case 0x94 -> position.set("tachographPerformance", buf.readUnsignedByte());
+                    case 0x95 -> position.set("parkingBrake", buf.readUnsignedByte());
+                    case 0x96 -> position.set("cruiseControl", buf.readUnsignedByte());
                     case 0x97 -> position.set(Position.KEY_THROTTLE, buf.readUnsignedByte());
+                    case 0x9E -> position.set("engineTorque", buf.readUnsignedByte());
+                    case 0xA1 -> position.set(Position.KEY_ENGINE_LOAD, buf.readUnsignedByte());
                     case 0x9D -> position.set(Position.KEY_FUEL_LEVEL, buf.readUnsignedByte());
                     case 0xFE69 -> position.set(Position.KEY_BATTERY_LEVEL, buf.readUnsignedByte());
                     default -> buf.readUnsignedByte();
@@ -765,8 +772,7 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
 
             paramCount = buf.readUnsignedByte();
             for (int j = 0; j < paramCount; j++) {
-                boolean extension = buf.getUnsignedByte(buf.readerIndex()) == 0xFE;
-                int id = extension ? buf.readUnsignedShort() : buf.readUnsignedByte();
+                int id = readCceId(buf);
                 switch (id) {
                     case 0x08 -> position.setSpeed(UnitsConverter.knotsFromKph(buf.readUnsignedShortLE()));
                     case 0x09 -> position.setCourse(buf.readUnsignedShortLE());
@@ -775,6 +781,7 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                     // raw ADC values, same as the ASCII path (fuel sensors are calibrated on raw values)
                     case 0x16 -> position.set(Position.PREFIX_ADC + 1, buf.readUnsignedShortLE());
                     case 0x17 -> position.set(Position.PREFIX_ADC + 2, buf.readUnsignedShortLE());
+                    case 0x18 -> position.set(Position.PREFIX_ADC + 3, buf.readUnsignedShortLE());
                     case 0x19 -> {
                         int battery = buf.readUnsignedShortLE();
                         if (mdvr && battery <= MDVR_BATTERY_LEVEL_MAX) {
@@ -809,14 +816,15 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                         int value = buf.readUnsignedShortLE();
                         position.set("param" + Integer.toHexString(id), value);
                     }
+                    case 0xFE30 -> position.set("overspeedMaxSpeed", buf.readUnsignedShortLE());
+                    case 0xFE90 -> position.set(Position.KEY_GEOFENCE, buf.readUnsignedShortLE());
                     default -> buf.readUnsignedShortLE();
                 }
             }
 
             paramCount = buf.readUnsignedByte();
             for (int j = 0; j < paramCount; j++) {
-                boolean extension = buf.getUnsignedByte(buf.readerIndex()) == 0xFE;
-                int id = extension ? buf.readUnsignedShort() : buf.readUnsignedByte();
+                int id = readCceId(buf);
                 switch (id) {
                     case 0x02 -> position.setLatitude(buf.readIntLE() * 0.000001);
                     case 0x03 -> position.setLongitude(buf.readIntLE() * 0.000001);
@@ -824,9 +832,17 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                     case 0x0C -> position.set(Position.KEY_ODOMETER, buf.readUnsignedIntLE());
                     case 0x0D -> position.set("runtime", buf.readUnsignedIntLE());
                     case 0x25 -> position.set(Position.KEY_DRIVER_UNIQUE_ID, String.valueOf(buf.readUnsignedIntLE()));
+                    case 0x1C -> position.set("systemFlag", buf.readUnsignedIntLE());
+                    case 0x98 -> position.set(Position.KEY_FUEL_USED, buf.readUnsignedIntLE());
+                    case 0x9A -> position.set(Position.KEY_HOURS, buf.readUnsignedIntLE() * 360000L); // 0.1 h
                     case 0x9B -> position.set(Position.KEY_OBD_ODOMETER, buf.readUnsignedIntLE());
                     case 0xA0 -> position.set(Position.KEY_FUEL_USED, buf.readUnsignedIntLE() * 0.001);
                     case 0xA2 -> position.set(Position.KEY_FUEL_CONSUMPTION, buf.readUnsignedIntLE() * 0.01);
+                    case 0xA3 -> position.set(Position.KEY_AXLE_WEIGHT, buf.readUnsignedIntLE() * 0.1);
+                    case 0xA4 -> position.set("serviceDistance", buf.readUnsignedIntLE());
+                    case 0xA5 -> position.set("fuelEconomy", buf.readUnsignedIntLE() * 0.001);
+                    case 0xFE2F -> position.set("fatigueDrivingTime", buf.readUnsignedIntLE());
+                    case 0xFEA1 -> position.set("parkingTime", buf.readUnsignedIntLE());
                     case 0xFEF4 -> position.set(Position.KEY_HOURS, buf.readUnsignedIntLE() * 60000);
                     default -> buf.readUnsignedIntLE();
                 }
@@ -834,9 +850,9 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
 
             paramCount = buf.readUnsignedByte();
             for (int j = 0; j < paramCount; j++) {
-                boolean extension = buf.getUnsignedByte(buf.readerIndex()) == 0xFE;
-                int id = extension ? buf.readUnsignedShort() : buf.readUnsignedByte();
+                int id = readCceId(buf);
                 int length = buf.readUnsignedByte();
+                int end = buf.readerIndex() + length;
                 switch (id) {
                     case 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25 -> {
                         String wifiMac = ByteBufUtil.hexDump(buf.readSlice(6)).replaceAll("(..)", "$1:");
@@ -983,8 +999,30 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                             position.set("paramfeed", ByteBufUtil.hexDump(data));
                         }
                     }
+                    case 0x6A -> decodeTripSummary(position, buf, length);
+                    case 0x6C -> decodeAlcohol(position, buf, length);
+                    case 0xF82E -> decodeOverspeedStatistics(position, buf, length);
+                    case 0xFE2A -> { // A84 supplementary info: <minor event><activation time, s>
+                        if (length >= 5) {
+                            position.set("a84Event", buf.readUnsignedByte());
+                            position.set("a84Duration", buf.readUnsignedIntLE());
+                        }
+                    }
+                    case 0xFE6A -> { // face recognition: <protocol><type><photo name>
+                        if (length >= 2) {
+                            buf.readUnsignedByte(); // alarm protocol
+                            position.set("faceAlarmType", buf.readUnsignedByte());
+                            String photo = readCceString(buf, length - 2);
+                            if (!photo.isEmpty()) {
+                                position.set("facePhoto", photo);
+                            }
+                        }
+                    }
+                    case 0xFE79 -> decodeAlarmVideos(position, buf, length, "alarmVideoCh");
+                    case 0xFE80 -> decodeAlarmVideos(position, buf, length, "alarmVideoBCh");
                     default -> buf.skipBytes(length);
                 }
+                buf.readerIndex(end); // always continue at the next ID, whatever the case consumed
             }
 
             // Safety: if record length boundary was provided
@@ -1003,6 +1041,89 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
         }
 
         return positions;
+    }
+
+    private static final long CCE_EPOCH = 946684800; // 2000-01-01 00:00:00 UTC
+
+    // CCE parameter IDs are one byte, or two bytes when prefixed with 0xFE or 0xF8 (e.g. 0xFE31, 0xF82E)
+    private static int readCceId(ByteBuf buf) {
+        int prefix = buf.getUnsignedByte(buf.readerIndex());
+        return prefix == 0xFE || prefix == 0xF8 ? buf.readUnsignedShort() : buf.readUnsignedByte();
+    }
+
+    private static long readCceTime(ByteBuf buf) {
+        return (CCE_EPOCH + buf.readUnsignedIntLE()) * 1000;
+    }
+
+    private static String readCceString(ByteBuf buf, int length) {
+        String value = buf.readCharSequence(length, StandardCharsets.US_ASCII).toString();
+        int end = value.indexOf('\0');
+        return (end >= 0 ? value.substring(0, end) : value).trim();
+    }
+
+    // CCE ID 0x6C (MD500S alcohol sensor):
+    // <version 1><start time 4><end time 4><concentration 2><alarm threshold 2><breath state 1>
+    private static void decodeAlcohol(Position position, ByteBuf buf, int length) {
+        if (length < 14) {
+            return;
+        }
+        position.set("alcoholVersion", buf.readUnsignedByte());
+        position.set("alcoholStartTime", readCceTime(buf));
+        position.set("alcoholEndTime", readCceTime(buf));
+        position.set("alcoholConcentration", buf.readUnsignedShortLE());
+        position.set("alcoholThreshold", buf.readUnsignedShortLE());
+        int state = buf.readUnsignedByte(); // 0 no detection, 1 passed, 2 failed to blow, 3 excessive alcohol
+        position.set("alcoholState", state);
+        if (state == 3) {
+            position.addAlarm(Position.ALARM_ALCOHOL);
+        }
+    }
+
+    // CCE ID 0xF82E: overspeed statistics (times since 2000, coordinates in millionths of a degree)
+    private static void decodeOverspeedStatistics(Position position, ByteBuf buf, int length) {
+        if (length < 32) {
+            return;
+        }
+        position.set("overspeedStartTime", readCceTime(buf));
+        position.set("overspeedStartLongitude", buf.readIntLE() * 0.000001);
+        position.set("overspeedStartLatitude", buf.readIntLE() * 0.000001);
+        position.set("overspeedEndTime", readCceTime(buf));
+        position.set("overspeedEndLongitude", buf.readIntLE() * 0.000001);
+        position.set("overspeedEndLatitude", buf.readIntLE() * 0.000001);
+        position.set("overspeedDuration", buf.readUnsignedIntLE());
+        position.set("overspeedAverageSpeed", buf.readUnsignedShortLE() * 0.1);
+        position.set("overspeedMaxSpeed", buf.readUnsignedShortLE() * 0.1);
+    }
+
+    // CCE ID 0x6A: trip summary sent with the engine shutdown event (version 1)
+    private static void decodeTripSummary(Position position, ByteBuf buf, int length) {
+        if (length < 15 || buf.readUnsignedByte() != 1) {
+            return;
+        }
+        position.set("tripDistance", buf.readUnsignedIntLE());
+        position.set("tripDuration", buf.readUnsignedIntLE());
+        position.set("tripAverageSpeed", buf.readUnsignedShortLE());
+        position.set("tripMaxSpeed", buf.readUnsignedShortLE());
+        position.set("tripFuelConsumption", buf.readUnsignedShortLE() * 0.01);
+    }
+
+    // CCE IDs 0xFE79 / 0xFE80: alarm video names, <version>{<channel><type><name length><name>}
+    private static void decodeAlarmVideos(Position position, ByteBuf buf, int length, String prefix) {
+        if (length < 1) {
+            return;
+        }
+        int end = buf.readerIndex() + length;
+        buf.readUnsignedByte(); // version
+        while (buf.readerIndex() + 3 <= end) {
+            int channel = buf.readUnsignedByte();
+            int type = buf.readUnsignedByte(); // 1 ADAS, 2 DMS, 3 ordinary camera
+            int nameLength = Math.min(buf.readUnsignedByte(), end - buf.readerIndex());
+            String name = readCceString(buf, nameLength);
+            if (!name.isEmpty()) {
+                position.set(prefix + channel, name);
+                position.set(prefix + channel + "Type", type);
+            }
+        }
     }
 
     // hex of the bytes in reverse order, as the legacy gateway reported camera status (CRS)
