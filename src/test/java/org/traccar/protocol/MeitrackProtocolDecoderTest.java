@@ -688,4 +688,74 @@ public class MeitrackProtocolDecoderTest extends ProtocolTest {
         assertEquals(1.0, (Double) attributes.get("tripFuelConsumption"), 0.001);
     }
 
+    @Test
+    public void testDecodeMd500sY11Alcohol() throws Exception {
+
+        var decoder = inject(new MeitrackProtocolDecoder(null));
+
+        // MD500S firmware Y11 (IMEI 869409069093345), breath tests on 2026-12-09 from traccar-dev:
+        // 0x6C arrives as 6C 01 02 <start><end><concentration><threshold><state> (0x01 instead of the length)
+
+        // passed, event 202
+        var position = (Position) ((List<?>) decoder.decode(null, null, binary(
+                "2424683137302c3836393430393036393039333334352c4343452c00000000010088001800050501060a070e140015020908" +
+                "0000096c000a0f000b29001607001704001902001a930440ca000502082bd4000390f6fd05047fb6ab320c290000000db44a" +
+                "0100050e0c08020300ab0393bba8090000feed1101000000000000000000000000000000004909040c000000000000004b05" +
+                "01010234476c01026fb6ab327fb6ab3200001400012a34380d0a"
+        ))).get(0);
+        assertEquals(202, position.getAttributes().get(Position.KEY_EVENT));
+        assertEquals(1796798959000L, position.getAttributes().get("alcoholStartTime")); // 13:49:19 +07
+        assertEquals(1796798975000L, position.getAttributes().get("alcoholEndTime"));
+        assertEquals(0, position.getAttributes().get("alcoholConcentration"));
+        assertEquals(20, position.getAttributes().get("alcoholThreshold"));
+        assertEquals(1, position.getAttributes().get("alcoholState"));
+
+        // excessive alcohol, two records in one message (event 202, then output 1 active)
+        var positions = (List<?>) decoder.decode(null, null, binary(
+                "2424483330382c3836393430393036393039333334352c4343452c00000000020088001800050501060a070e140115020908" +
+                "0000096c000a0d000b29001609001705001902001a9a0440ca000502072bd4000398f6fd0504cab6ab320c290000000dff4a" +
+                "0100050e0c08020300ab0393bba8090000feed1101000000000000000000000000000000004909040c000000000000004b05" +
+                "01010234476c0102b7b6ab32cab6ab325e0114000388001800050501060a070e1401150209080000096c000a0d000b290016" +
+                "09001705001902001a9a04405e000502072bd4000398f6fd0504cab6ab320c290000000dff4a0100050e0c08020300ab0393" +
+                "bba8090000feed1101000000000000000000000000000000004909040c000000000000004b0501010234476c010200000000" +
+                "0000000000000000002a34320d0a"
+        ));
+        assertEquals(2, positions.size());
+        position = (Position) positions.get(0);
+        assertEquals(350, position.getAttributes().get("alcoholConcentration"));
+        assertEquals(20, position.getAttributes().get("alcoholThreshold"));
+        assertEquals(3, position.getAttributes().get("alcoholState"));
+        assertTrue(((String) position.getAttributes().get(Position.KEY_ALARM)).contains(Position.ALARM_ALCOHOL));
+        assertEquals(94, ((Position) positions.get(1)).getAttributes().get(Position.KEY_EVENT));
+
+        // three cached records: every record keeps its own time (record length boundary)
+        positions = (List<?>) decoder.decode(null, null, binary(
+                "2424683436312c3836393430393036393039333334352c4343452c6a00000003008d0019000505010610070e140015020908" +
+                "00000973000a12000b29001609001705001902001a9f044023000602102bd4000370f6fd0504cdb0ab320c260000000dfe44" +
+                "01001c00200000050e0c08020300ab0393bba8090000feed1101000000000000000000000000000000004909040c00000000" +
+                "0000004b0501010234476c0102000000000000000000000000008d0019000505010609070e14001502090800000973000a14" +
+                "000b29001609001705001902001a97044023000602102bd4000370f6fd0504e1b0ab320c260000000d124501001c00200000" +
+                "050e0c08020300ab0393bba8090000feed1101000000000000000000000000000000004909040c000000000000004b050101" +
+                "0234476c0102000000000000000000000000008d0019000505010608070e14001502090800000973000a12000b2900160900" +
+                "1704001902001a9a044023000602102bd4000370f6fd0504f5b0ab320c260000000d264501001c00200000050e0c08020300" +
+                "ab0393bba8090000feed1101000000000000000000000000000000004909040c000000000000004b0501010234476c010200" +
+                "0000000000000000000000002a46350d0a"
+        ));
+        assertEquals(3, positions.size());
+        for (Object item : positions) {
+            position = (Position) item;
+            assertEquals(35, position.getAttributes().get(Position.KEY_EVENT));
+            assertEquals(13.904656, position.getLatitude(), 0.000001);
+            assertFalse(position.getAttributes().containsKey("alcoholState"));
+        }
+
+        // periodic record: 0x6C carries stale bytes and is ignored
+        verifyAttribute(decoder, binary(
+                "2424423137352c3836393430393036393039333334352c4343452c0100000001008d0019000505010609070e140115020908" +
+                "0000096c000a0d000b29001609001705001902001a9c044023000602092bd4000398f6fd0504fdb7ab320c290000000d324c" +
+                "01001c00200000050e0c08020300ab0393bba809fd05feed1101000000000000000000000000000000004909040c00000000" +
+                "0000004b0501010234476c0102080000096c000a0d000b2900162a38440d0a"
+                ), "alcoholState", null);
+    }
+
 }
