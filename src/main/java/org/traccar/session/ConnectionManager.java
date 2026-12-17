@@ -83,6 +83,10 @@ public class ConnectionManager implements BroadcastInterface {
 
     private final Map<Long, Timeout> timeouts = new ConcurrentHashMap<>();
 
+    private final boolean broadcastPositions;
+    private final long broadcastDeviceInterval;
+    private final Map<Long, Long> lastDeviceBroadcast = new ConcurrentHashMap<>();
+
     @Inject
     public ConnectionManager(
             Config config, CacheManager cacheManager, Storage storage,
@@ -97,6 +101,8 @@ public class ConnectionManager implements BroadcastInterface {
         this.deviceLookupService = deviceLookupService;
         deviceTimeout = config.getLong(Keys.STATUS_TIMEOUT);
         showUnknownDevices = config.getBoolean(Keys.WEB_SHOW_UNKNOWN_DEVICES);
+        broadcastPositions = config.getBoolean(Keys.BROADCAST_POSITIONS);
+        broadcastDeviceInterval = config.getLong(Keys.BROADCAST_DEVICE_INTERVAL) * 1000;
         broadcastService.registerListener(this);
     }
 
@@ -237,6 +243,7 @@ public class ConnectionManager implements BroadcastInterface {
         }
 
         String oldStatus = device.getStatus();
+        boolean statusChanged = !status.equals(oldStatus);
         device.setStatus(status);
 
         if (!status.equals(oldStatus)) {
@@ -276,7 +283,14 @@ public class ConnectionManager implements BroadcastInterface {
             LOGGER.warn("Update device status error", e);
         }
 
-        updateDevice(true, device);
+        long now = System.currentTimeMillis();
+        Long lastBroadcast = lastDeviceBroadcast.get(deviceId);
+        boolean broadcast = broadcastDeviceInterval <= 0 || statusChanged
+                || lastBroadcast == null || now - lastBroadcast >= broadcastDeviceInterval;
+        if (broadcast) {
+            lastDeviceBroadcast.put(deviceId, now);
+        }
+        notifyDevice(true, broadcast, device);
     }
 
     public synchronized void sendKeepalive() {
@@ -288,11 +302,18 @@ public class ConnectionManager implements BroadcastInterface {
     }
 
     @Override
-    public synchronized void updateDevice(boolean local, Device device) {
+    public void updateDevice(boolean local, Device device) {
+        notifyDevice(local, local, device);
+    }
+
+    private synchronized void notifyDevice(boolean local, boolean broadcast, Device device) {
         if (local) {
-            broadcastService.updateDevice(true, device);
+            if (broadcast) {
+                broadcastService.updateDevice(true, device);
+            }
         } else if (Device.STATUS_ONLINE.equals(device.getStatus())) {
             timeouts.remove(device.getId());
+            lastDeviceBroadcast.remove(device.getId()); // device moved, next local message must be broadcast
             removeDeviceSession(device.getId());
         }
         for (long userId : deviceUsers.getOrDefault(device.getId(), Collections.emptySet())) {
@@ -306,7 +327,7 @@ public class ConnectionManager implements BroadcastInterface {
 
     @Override
     public synchronized void updatePosition(boolean local, Position position) {
-        if (local) {
+        if (local && broadcastPositions) {
             broadcastService.updatePosition(true, position);
         }
         for (long userId : deviceUsers.getOrDefault(position.getDeviceId(), Collections.emptySet())) {

@@ -137,6 +137,7 @@ dependencies {
     implementation "com.google.openlocationcode:openlocationcode:1.0.4"
     testImplementation "org.mockito:mockito-core:5.18.0"
     testImplementation "org.junit.jupiter:junit-jupiter:5.13.3"
+    testImplementation "com.github.codemonstur:embedded-redis:1.4.3"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     

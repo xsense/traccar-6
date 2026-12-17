@@ -2077,6 +2077,43 @@ public final class Keys {
     /**
      * Flag to mark secondary servers. Some tasks, like scheduled reports, will be executed on the main server only.
      */
+    /**
+     * Size of the in-memory queue for outgoing Redis broadcast messages. Messages are published by a dedicated thread,
+     * so a slow or unavailable Redis never blocks device processing. When the queue is full new messages are dropped.
+     */
+    public static final ConfigKey<Integer> BROADCAST_REDIS_QUEUE_SIZE = new IntegerConfigKey(
+            "broadcast.redis.queueSize",
+            List.of(KeyType.CONFIG),
+            10000);
+
+    /**
+     * Interval in seconds for pinging the Redis broadcast subscription. If nothing is received for three intervals the
+     * subscription is considered dead and is reconnected. Zero disables the check.
+     */
+    public static final ConfigKey<Long> BROADCAST_REDIS_PING_INTERVAL = new LongConfigKey(
+            "broadcast.redis.pingInterval",
+            List.of(KeyType.CONFIG),
+            30L);
+
+    /**
+     * Broadcast every new position to other instances. Remote positions are only used to push live updates to
+     * WebSocket clients connected to another instance. Disable to reduce broadcast traffic when live updates are not
+     * consumed through the Traccar API.
+     */
+    public static final ConfigKey<Boolean> BROADCAST_POSITIONS = new BooleanConfigKey(
+            "broadcast.positions",
+            List.of(KeyType.CONFIG),
+            true);
+
+    /**
+     * Minimum interval in seconds between device update broadcasts for the same device while its status does not
+     * change. Status changes are always broadcast immediately. Zero (default) broadcasts on every received message.
+     */
+    public static final ConfigKey<Long> BROADCAST_DEVICE_INTERVAL = new LongConfigKey(
+            "broadcast.deviceInterval",
+            List.of(KeyType.CONFIG),
+            0L);
+
     public static final ConfigKey<Boolean> BROADCAST_SECONDARY = new BooleanConfigKey(
             "broadcast.secondary",
             List.of(KeyType.CONFIG));
