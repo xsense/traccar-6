@@ -2095,6 +2095,25 @@ public final class Keys {
             List.of(KeyType.CONFIG),
             30L);
 
+    /**
+     * Broadcast every new position to other instances. Remote positions are only used to push live updates to
+     * WebSocket clients connected to another instance. Disable to reduce broadcast traffic when live updates are not
+     * consumed through the Traccar API.
+     */
+    public static final ConfigKey<Boolean> BROADCAST_POSITIONS = new BooleanConfigKey(
+            "broadcast.positions",
+            List.of(KeyType.CONFIG),
+            true);
+
+    /**
+     * Minimum interval in seconds between device update broadcasts for the same device while its status does not
+     * change. Status changes are always broadcast immediately. Zero (default) broadcasts on every received message.
+     */
+    public static final ConfigKey<Long> BROADCAST_DEVICE_INTERVAL = new LongConfigKey(
+            "broadcast.deviceInterval",
+            List.of(KeyType.CONFIG),
+            0L);
+
     public static final ConfigKey<Boolean> BROADCAST_SECONDARY = new BooleanConfigKey(
             "broadcast.secondary",
             List.of(KeyType.CONFIG));
