@@ -2077,6 +2077,24 @@ public final class Keys {
     /**
      * Flag to mark secondary servers. Some tasks, like scheduled reports, will be executed on the main server only.
      */
+    /**
+     * Size of the in-memory queue for outgoing Redis broadcast messages. Messages are published by a dedicated thread,
+     * so a slow or unavailable Redis never blocks device processing. When the queue is full new messages are dropped.
+     */
+    public static final ConfigKey<Integer> BROADCAST_REDIS_QUEUE_SIZE = new IntegerConfigKey(
+            "broadcast.redis.queueSize",
+            List.of(KeyType.CONFIG),
+            10000);
+
+    /**
+     * Interval in seconds for pinging the Redis broadcast subscription. If nothing is received for three intervals the
+     * subscription is considered dead and is reconnected. Zero disables the check.
+     */
+    public static final ConfigKey<Long> BROADCAST_REDIS_PING_INTERVAL = new LongConfigKey(
+            "broadcast.redis.pingInterval",
+            List.of(KeyType.CONFIG),
+            30L);
+
     public static final ConfigKey<Boolean> BROADCAST_SECONDARY = new BooleanConfigKey(
             "broadcast.secondary",
             List.of(KeyType.CONFIG));
