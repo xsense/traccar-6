@@ -710,6 +710,24 @@ public class MeitrackProtocolDecoderTest extends ProtocolTest {
         assertEquals(20, position.getAttributes().get("alcoholThreshold"));
         assertEquals(1, position.getAttributes().get("alcoholState"));
         assertEquals("result", position.getAttributes().get("alcoholTest"));
+        assertEquals("{\"cur\":\"0.000000\",\"unit\":\"0\",\"vt\":\"20.000000\"}",
+                position.getAttributes().get("alcohol"));
+        assertEquals(0.0, position.getAttributes().get("alcoholLevel"));
+        assertEquals(true, position.getAttributes().get("alcoholDetected"));
+        assertEquals(Position.ALARM_ALCOHOL, position.getAttributes().get(Position.KEY_ALARM));
+
+        // failed to blow (the packet above with the state replaced): no measurement, no alarm
+        position = (Position) ((List<?>) decoder.decode(null, null, binary(
+                "2424683137302c3836393430393036393039333334352c4343452c00000000010088001800050501060a070e140015020908" +
+                "0000096c000a0f000b29001607001704001902001a930440ca000502082bd4000390f6fd05047fb6ab320c290000000db44a" +
+                "0100050e0c08020300ab0393bba8090000feed1101000000000000000000000000000000004909040c000000000000004b05" +
+                "01010234476c01026fb6ab327fb6ab3200001400022a34380d0a"
+        ))).get(0);
+        assertEquals(2, position.getAttributes().get("alcoholState"));
+        assertEquals("result", position.getAttributes().get("alcoholTest"));
+        for (String key : List.of("alcohol", "alcoholLevel", "alcoholDetected", Position.KEY_ALARM)) {
+            assertFalse(position.getAttributes().containsKey(key));
+        }
 
         // excessive alcohol, two records in one message (event 202, then output 1 active)
         var positions = (List<?>) decoder.decode(null, null, binary(
@@ -727,6 +745,10 @@ public class MeitrackProtocolDecoderTest extends ProtocolTest {
         assertEquals(20, position.getAttributes().get("alcoholThreshold"));
         assertEquals(3, position.getAttributes().get("alcoholState"));
         assertTrue(((String) position.getAttributes().get(Position.KEY_ALARM)).contains(Position.ALARM_ALCOHOL));
+        assertEquals("{\"cur\":\"350.000000\",\"unit\":\"0\",\"vt\":\"20.000000\"}",
+                position.getAttributes().get("alcohol"));
+        assertEquals(350.0, position.getAttributes().get("alcoholLevel"));
+        assertEquals(true, position.getAttributes().get("alcoholDetected"));
         assertEquals("result", position.getAttributes().get("alcoholTest"));
         assertEquals(94, ((Position) positions.get(1)).getAttributes().get(Position.KEY_EVENT));
         assertFalse(((Position) positions.get(1)).getAttributes().containsKey("alcoholTest"));

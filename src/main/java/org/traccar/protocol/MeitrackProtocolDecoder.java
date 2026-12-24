@@ -1092,11 +1092,19 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
         position.set("alcoholVersion", buf.readUnsignedByte());
         position.set("alcoholStartTime", readCceTime(buf));
         position.set("alcoholEndTime", readCceTime(buf));
-        position.set("alcoholConcentration", buf.readUnsignedShortLE());
-        position.set("alcoholThreshold", buf.readUnsignedShortLE());
+        int concentration = buf.readUnsignedShortLE();
+        int threshold = buf.readUnsignedShortLE();
+        position.set("alcoholConcentration", concentration);
+        position.set("alcoholThreshold", threshold);
         int state = buf.readUnsignedByte(); // 0 no detection, 1 passed, 2 failed to blow, 3 excessive alcohol
         position.set("alcoholState", state);
-        if (state == 3) {
+        if (state == 1 || state == 3) {
+            // same attributes as Howen event 61: the alarm means a completed breath test, not an exceeded limit;
+            // states 0 and 2 have no measurement and must not look like a passed test
+            position.set("alcohol", "{\"cur\":\"" + concentration + ".000000\",\"unit\":\"0\",\"vt\":\""
+                    + threshold + ".000000\"}");
+            position.set("alcoholLevel", (double) concentration);
+            position.set("alcoholDetected", true);
             position.addAlarm(Position.ALARM_ALCOHOL);
         }
     }

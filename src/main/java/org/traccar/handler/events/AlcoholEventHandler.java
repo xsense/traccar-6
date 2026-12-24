@@ -22,7 +22,7 @@ import org.traccar.model.Position;
 import java.util.List;
 
 /**
- * Reports every breath test, whatever the result. Excessive alcohol is also reported as an alarm.
+ * Reports every breath test, whatever the result. Completed tests (passed or exceeded) are also reported as an alarm.
  */
 public class AlcoholEventHandler extends BaseEventHandler {
 
