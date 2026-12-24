@@ -27,6 +27,7 @@ import org.traccar.session.DeviceSession;
 import org.traccar.NetworkMessage;
 import org.traccar.Protocol;
 import org.traccar.config.Keys;
+import org.traccar.handler.events.AlcoholEventHandler;
 import org.traccar.helper.BitUtil;
 import org.traccar.helper.Checksum;
 import org.traccar.helper.Parser;
@@ -1040,6 +1041,14 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
                 buf.readerIndex(recordEnd);
             }
 
+            if (mdvr) { // custom events have other meanings on other models
+                if (event == ALCOHOL_START_EVENT) {
+                    position.set(AlcoholEventHandler.KEY_ALCOHOL_TEST, AlcoholEventHandler.TEST_STARTED);
+                } else if (event == ALCOHOL_EVENT && position.hasAttribute("alcoholState")) {
+                    position.set(AlcoholEventHandler.KEY_ALCOHOL_TEST, AlcoholEventHandler.TEST_RESULT);
+                }
+            }
+
             if (position.getFixTime() == null) {
                 getLastLocation(position, null); // a record without time must not reach the handlers
             }
@@ -1055,6 +1064,7 @@ public class MeitrackProtocolDecoder extends BaseProtocolDecoder {
 
     private static final long CCE_EPOCH = 946684800; // 2000-01-01 00:00:00 UTC
     private static final int ALCOHOL_LENGTH = 14; // CCE ID 0x6C payload after the length byte
+    private static final int ALCOHOL_START_EVENT = 201; // custom event 1: breath test started
     private static final int ALCOHOL_EVENT = 202; // custom event 2: breath test result
 
     // CCE parameter IDs are one byte, or two bytes when prefixed with 0xFE or 0xF8 (e.g. 0xFE31, 0xF82E)

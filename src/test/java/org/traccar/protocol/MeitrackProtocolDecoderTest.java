@@ -709,6 +709,7 @@ public class MeitrackProtocolDecoderTest extends ProtocolTest {
         assertEquals(0, position.getAttributes().get("alcoholConcentration"));
         assertEquals(20, position.getAttributes().get("alcoholThreshold"));
         assertEquals(1, position.getAttributes().get("alcoholState"));
+        assertEquals("result", position.getAttributes().get("alcoholTest"));
 
         // excessive alcohol, two records in one message (event 202, then output 1 active)
         var positions = (List<?>) decoder.decode(null, null, binary(
@@ -726,7 +727,9 @@ public class MeitrackProtocolDecoderTest extends ProtocolTest {
         assertEquals(20, position.getAttributes().get("alcoholThreshold"));
         assertEquals(3, position.getAttributes().get("alcoholState"));
         assertTrue(((String) position.getAttributes().get(Position.KEY_ALARM)).contains(Position.ALARM_ALCOHOL));
+        assertEquals("result", position.getAttributes().get("alcoholTest"));
         assertEquals(94, ((Position) positions.get(1)).getAttributes().get(Position.KEY_EVENT));
+        assertFalse(((Position) positions.get(1)).getAttributes().containsKey("alcoholTest"));
 
         // three cached records: every record keeps its own time (record length boundary)
         positions = (List<?>) decoder.decode(null, null, binary(
@@ -756,6 +759,14 @@ public class MeitrackProtocolDecoderTest extends ProtocolTest {
                 "01001c00200000050e0c08020300ab0393bba809fd05feed1101000000000000000000000000000000004909040c00000000" +
                 "0000004b0501010234476c0102080000096c000a0d000b2900162a38440d0a"
                 ), "alcoholState", null);
+
+        // breath test started, event 201 (the periodic record above with the event code replaced)
+        verifyAttribute(decoder, binary(
+                "2424423137352c3836393430393036393039333334352c4343452c0100000001008d0019000505010609070e140115020908" +
+                "0000096c000a0d000b29001609001705001902001a9c0440c9000602092bd4000398f6fd0504fdb7ab320c290000000d324c" +
+                "01001c00200000050e0c08020300ab0393bba809fd05feed1101000000000000000000000000000000004909040c00000000" +
+                "0000004b0501010234476c0102080000096c000a0d000b2900162a38440d0a"
+                ), "alcoholTest", "started");
     }
 
 }

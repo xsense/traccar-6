@@ -67,6 +67,9 @@ public class Event extends Message {
     public static final String TYPE_DRIVER_CHANGED = "driverChanged";
     public static final String TYPE_MEDIA = "media";
 
+    public static final String TYPE_ALCOHOL_TEST_STARTED = "alcoholTestStarted";
+    public static final String TYPE_ALCOHOL_TEST_RESULT = "alcoholTestResult";
+
     private Date eventTime;
 
     public Date getEventTime() {
