@@ -16,6 +16,7 @@
 package org.traccar.handler;
 
 import jakarta.inject.Inject;
+import org.traccar.helper.UnitsConverter;
 import org.traccar.model.Position;
 import org.traccar.session.cache.CacheManager;
 
@@ -40,7 +41,8 @@ public class OutdatedHandler extends BasePositionHandler {
                 position.setLatitude(last.getLatitude());
                 position.setLongitude(last.getLongitude());
                 position.setAltitude(last.getAltitude());
-                position.setSpeed(last.getSpeed());
+                // Position.setSpeed() converts knots to km/h, but last.getSpeed() is already km/h
+                position.setSpeed(UnitsConverter.knotsFromKph(last.getSpeed()));
                 position.setCourse(last.getCourse());
                 position.setAccuracy(last.getAccuracy());
             } else {
